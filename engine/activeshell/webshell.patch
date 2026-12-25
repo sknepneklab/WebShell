@@ -1,0 +1,525 @@
+diff -ru -x .* a/src/force_bending_GK.cpp b/src/force_bending_GK.cpp
+--- a/src/force_bending_GK.cpp
++++ b/src/force_bending_GK.cpp
+@@ -21,6 +21,8 @@
+             {
+                 int vp_id = mesh.mHalfEdges[he_id].to;
+                 VertexT &vp = mesh.mVertices[vp_id];
++                if (vp.boundary)
++                    continue; // WebShell: no curvature at the boundary
+                 // f_id = mesh.mHalfEdges[he_id].face;
+ 
+                 double kappa_p = _params.at(vp._property.vert_type_name).kappa;
+@@ -38,6 +40,8 @@
+             }
+ 
+             // self-contribution from vertex
++            if (!vi.boundary) // WebShell: no curvature at the boundary
++            {
+ 
+             double kappa_p = _params.at(vi._property.vert_type_name).kappa;
+             double H0_p = _params.at(vi._property.vert_type_name).H0;
+@@ -51,8 +55,9 @@
+ 
+             Vec3 F_contrib = kappa_p * delH * grad_H_p * A_p + 0.5 * kappa_p * delH * delH * grad_A_p;
+             F -= F_contrib;
++            }
+ 
+-            _system.add_vertex_force_component(vi.id, this->name(), F);
++            // WebShell: slow, and nobody asks for it here. _system.add_vertex_force_component(vi.id, this->name(), F);
+             vi._property.force += F;
+         }
+     }
+@@ -65,7 +70,7 @@
+ 
+         for (const auto &v : verts)
+         {
+-            if (!v.inUse)
++            if (!v.inUse || v.boundary) // WebShell: no curvature at the boundary
+                 continue;
+             const double kappa = _params.at(v._property.vert_type_name).kappa;
+             const double H0 = _params.at(v._property.vert_type_name).H0;
+@@ -408,26 +413,26 @@
+             throw std::runtime_error("grad_vertex_normal: invalid vertex index");
+ 
+         Vec3 N_p = mesh.mVertices[vp_id].n_mixed;
+-        double A_p = mesh.mVertices[vp_id].voro_area;
+ 
++        // WebShell: n_mixed is the normalised sum S of A_f n_f, so its derivative is (1 - n n^T) dS / |S|.
+         Mat3x3 term1;
+-        Vec3 term2;
++        Vec3 S;
+ 
+         for (int he_id : mesh.vertex_he_ring(vp_id))
+         {
+-            if (vertex_in_face(vi_id, mesh.mHalfEdges[he_id].face))
++            HalfEdgeT &he = mesh.mHalfEdges[he_id];
++            int f_id = he.face;
++            Vec3 N_f = mesh.mFaces[f_id].n;
++            double A_p_f = mesh.dual_area_contrib(vp_id, f_id);
++            S += A_p_f * N_f;
++            if (vertex_in_face(vi_id, f_id))
+             {
+-                HalfEdgeT &he = mesh.mHalfEdges[he_id];
+-                int f_id = he.face;
+-                Vec3 N_f = mesh.mFaces[f_id].n;
+-                double A_p_f = mesh.dual_area_contrib(vp_id, f_id);
+                 Vec3 grad_A_p_f = compute_grad_dual_area_contrib(vp_id, vi_id, f_id);
+                 Mat3x3 grad_N_f = mesh.grad_face_norm(f_id, vi_id);
+                 term1 += outer(N_f, grad_A_p_f) + A_p_f * grad_N_f;
+-                term2 += grad_A_p_f;
+             }
+         }
+-        Mat3x3 grad_N_p = (term1 - outer(N_p, term2)) / A_p;
++        Mat3x3 grad_N_p = (term1 - outer(N_p, T(term1) * N_p)) / S.len();
+ 
+         return grad_N_p;
+     }
+diff -ru -x .* a/src/force_bending_sn.cpp b/src/force_bending_sn.cpp
+--- a/src/force_bending_sn.cpp
++++ b/src/force_bending_sn.cpp
+@@ -11,6 +11,7 @@
+         auto& v0 = _system.mesh().mVertices[he.to]; // vertex this half-edge points to
+         auto& v2 = _system.mesh().mVertices[he.from];   // vertex this half-edge points from
+ 
++        if (he.pair == invalid_index) continue; // WebShell: nothing bends at the boundary
+         if (v0.id > v2.id) continue; // skip pairs (we only process one direction)
+ 
+         double kappa = _params.at(he._property.he_type_name).kappa; // spring constant
+@@ -45,10 +46,10 @@
+ 
+         v1._property.force += F1;
+         v3._property.force += F3;
+-        _system.add_vertex_force_component(v0.id, this->name(), F0);
+-        _system.add_vertex_force_component(v2.id, this->name(), F2);
+-        _system.add_vertex_force_component(v1.id, this->name(), F1);
+-        _system.add_vertex_force_component(v3.id, this->name(), F3);
++        // WebShell: slow, and nobody asks for it here. _system.add_vertex_force_component(v0.id, this->name(), F0);
++        // WebShell: slow, and nobody asks for it here. _system.add_vertex_force_component(v2.id, this->name(), F2);
++        // WebShell: slow, and nobody asks for it here. _system.add_vertex_force_component(v1.id, this->name(), F1);
++        // WebShell: slow, and nobody asks for it here. _system.add_vertex_force_component(v3.id, this->name(), F3);
+     }
+ }
+ 
+@@ -62,6 +63,7 @@
+         const auto& v0 = _system.mesh().mVertices[he.to]; // vertex this half-edge points to
+         const auto& v2 = _system.mesh().mVertices[he.from];   // vertex this half-edge points from
+ 
++        if (he.pair == invalid_index) continue; // WebShell: nothing bends at the boundary
+         if (v0.id > v2.id) continue; // skip pairs (we only process one direction)
+ 
+         double kappa = _params.at(he._property.he_type_name).kappa; // spring constant
+diff -ru -x .* a/src/force_bending_star_perp.cpp b/src/force_bending_star_perp.cpp
+--- a/src/force_bending_star_perp.cpp
++++ b/src/force_bending_star_perp.cpp
+@@ -28,7 +28,7 @@
+             const Vec3 &gradAp = vp.gradA;
+             const double len2Vp = gradVp.len2();
+ 
+-            if (len2Vp > 0.0 && kappap != 0.0)
++            if (len2Vp > 0.0 && kappap != 0.0 && !vp.boundary) // WebShell: no curvature at the boundary
+             {
+                 // Global Hessian blocks for area and volume at (p,p)
+                 const Mat3x3 HessA_PP = mesh.HessA(p_id, p_id);
+@@ -56,7 +56,7 @@
+ 
+                 const VertexT &vi = mesh.mVertices[i_id];
+ 
+-                if (!vi.inUse)
++                if (!vi.inUse || vi.boundary) // WebShell: no curvature at the boundary
+                     continue;
+ 
+                 const double kappai = _params.at(vi._property.vert_type_name).kappa;
+@@ -88,7 +88,7 @@
+                 F += -0.5 * kappai * delHi * delHi * gradAp_i - kappai * delHi * vi.bary_area * gradHi_p;
+             }
+ 
+-            _system.add_vertex_force_component(p_id, this->name(), F);
++            // WebShell: slow, and nobody asks for it here. _system.add_vertex_force_component(p_id, this->name(), F);
+             vp._property.force += F;
+         }
+     }
+@@ -219,9 +219,9 @@
+         auto &mesh = _system.mesh();
+         auto &verts = mesh.mVertices;
+ 
+-        for (auto v : verts)
++        for (const auto &v : verts)
+         {
+-            if (!v.inUse)
++            if (!v.inUse || v.boundary) // WebShell: no curvature at the boundary
+                 continue;
+             const double kappa = _params.at(v._property.vert_type_name).kappa;
+             const double H0 = _params.at(v._property.vert_type_name).H0;
+diff -ru -x .* a/src/force_harmonic.cpp b/src/force_harmonic.cpp
+--- a/src/force_harmonic.cpp
++++ b/src/force_harmonic.cpp
+@@ -11,7 +11,7 @@
+         auto& vi = _system.mesh().mVertices[he.from]; // vertex this half-edge points from
+         auto& vj = _system.mesh().mVertices[he.to];   // vertex this half-edge points to
+ 
+-        if (vi.id > vj.id) continue; // skip pairs (we only process one direction)
++        if (he.pair != invalid_index && he.id > he.pair) continue; // skip pairs. WebShell: an edge at the boundary has one half-edge only
+ 
+ 
+         const Params& params = params_for_edge(he);
+@@ -32,8 +32,8 @@
+         vi._property.force += force; // add force to vertex vi
+         vj._property.force -= force; // subtract force from vertex vj (action-reaction)
+ 
+-        _system.add_vertex_force_component(vi.id, this->name(),  force);
+-        _system.add_vertex_force_component(vj.id, this->name(), -force);
++        // WebShell: slow, and nobody asks for it here. _system.add_vertex_force_component(vi.id, this->name(),  force);
++        // WebShell: slow, and nobody asks for it here. _system.add_vertex_force_component(vj.id, this->name(), -force);
+ 
+     }
+ }
+@@ -48,7 +48,7 @@
+         auto& vi = _system.mesh().mVertices[he.from]; // vertex this half-edge points from
+         auto& vj = _system.mesh().mVertices[he.to];   // vertex this half-edge points to
+ 
+-        if (vi.id > vj.id) continue; // skip pairs (we only process one direction)
++        if (he.pair != invalid_index && he.id > he.pair) continue; // skip pairs. WebShell: an edge at the boundary has one half-edge only
+ 
+         const Params& params = params_for_edge(he);
+         double k = params.k; // spring constant
+diff -ru -x .* a/src/force_tangent_stress.cpp b/src/force_tangent_stress.cpp
+--- a/src/force_tangent_stress.cpp
++++ b/src/force_tangent_stress.cpp
+@@ -101,9 +101,9 @@
+             vj._property.force += Fj;
+             vk._property.force += Fk;
+ 
+-            _system.add_vertex_force_component(vi.id, this->name(), Fi);
+-            _system.add_vertex_force_component(vj.id, this->name(), Fj);
+-            _system.add_vertex_force_component(vk.id, this->name(), Fk);
++            // WebShell: slow, and nobody asks for it here. _system.add_vertex_force_component(vi.id, this->name(), Fi);
++            // WebShell: slow, and nobody asks for it here. _system.add_vertex_force_component(vj.id, this->name(), Fj);
++            // WebShell: slow, and nobody asks for it here. _system.add_vertex_force_component(vk.id, this->name(), Fk);
+         }
+     }
+ 
+diff -ru -x .* a/src/integrator_fire.cpp b/src/integrator_fire.cpp
+--- a/src/integrator_fire.cpp
++++ b/src/integrator_fire.cpp
+@@ -174,10 +174,12 @@
+         _n_positive = 0;
+         update_positions();
+         _has_started = true;
++        _reuse_forces = false;
+     }
+     validate_vertices();
+     project_velocities();
+-    compute_forces();
++    if (!_reuse_forces) // WebShell
++        compute_forces();
+ 
+     // Same kick/drift/kick convention as NoseHooverIntegrator, without its
+     // thermostat. Stored force is -grad(E), so the kick has a positive sign.
+diff -ru -x .* a/src/integrator_fire.hpp b/src/integrator_fire.hpp
+--- a/src/integrator_fire.hpp
++++ b/src/integrator_fire.hpp
+@@ -27,6 +27,8 @@
+     void set_params(const IntegratorParamTable &params) override;
+ 
+     double alpha() const { return _alpha; }
++    /** WebShell: nothing has changed since the last step, so the forces found at its end are still right. */
++    void reuse_forces(bool reuse) { _reuse_forces = reuse; }
+     int positive_steps() const { return _n_positive; }
+     /** Recompute the maximum absolute free-force component at the current state.
+      * Constraint reactions are removed using the existing mass-weighted projector.
+@@ -50,6 +52,7 @@
+     double _alpha{0.1};
+     int _n_positive{0};
+     bool _has_started{false};
++    bool _reuse_forces{false};
+ 
+     inline static const bool registered_ = []()
+     {
+diff -ru -x .* a/src/mesh.hpp b/src/mesh.hpp
+--- a/src/mesh.hpp
++++ b/src/mesh.hpp
+@@ -600,17 +600,14 @@
+         // -----------------------------------------------------------
+         // For a given vertex and a face (triangle), get a vector along the half-edge opposite to the vertex
+ 
+-        HalfEdgeT opposite_half_edge(int vid, int fid) const
++        const HalfEdgeT &opposite_half_edge(int vid, int fid) const // WebShell: a reference. A copy takes most of the time of a force.
+         {
+-            const FaceT &f = mFaces[fid];
+-            auto he = mHalfEdges[f.he];
++            int he = mFaces[fid].he;
+             for (int i = 0; i < 3; ++i)
+             {
+-                auto vf = mVertices[he.from];
+-                auto vt = mVertices[he.to];
+-                if (vf.id != vid && vt.id != vid)
+-                    return he;
+-                he = mHalfEdges[he.next];
++                if (mHalfEdges[he].from != vid && mHalfEdges[he].to != vid)
++                    return mHalfEdges[he];
++                he = mHalfEdges[he].next;
+             }
+             throw std::runtime_error("opposite_half_edge: vertex not part of face");
+         }
+@@ -626,7 +623,7 @@
+         }
+ 
+         // For a given half-edge, get the vertex opposite to the half-edge
+-        VertexT opposite_vertex(int he_idx) const
++        const VertexT &opposite_vertex(int he_idx) const // WebShell: a reference, not a copy
+         {
+             const HalfEdgeT &he = mHalfEdges[he_idx];
+             const HalfEdgeT &next = mHalfEdges[he.next];
+@@ -1801,8 +1798,10 @@
+     bool Mesh<Property>::check_vertex_acute(int fid, int vid) const
+     {
+ 
+-        const double angle = angle_at_vertex(fid, vid);
+-        return angle < (M_PI / 2.0);
++        // WebShell: the sign of the scalar product tells the same without an arccosine
++        const HalfEdgeT &he = opposite_half_edge(vid, fid);
++        const Vec3 &r = mVertices[vid].r;
++        return (mVertices[he.from].r - r).dot(mVertices[he.to].r - r) > 0.0;
+     }
+     // -----------------------------------------------------------
+     //  GRADIENT AND LAPLACIAN HELPERS
+@@ -1873,7 +1872,7 @@
+         Mat3x3 H{}; // zero
+ 
+         // Triangle T = (p,q,r) with v1_idx = p
+-        const auto he_op = this->opposite_half_edge(v1_idx, fid);
++        const auto &he_op = this->opposite_half_edge(v1_idx, fid);
+         const auto &vp = mVertices[v1_idx];
+         const auto &vq = mVertices[he_op.from];
+         const auto &vr = mVertices[he_op.to];
+@@ -1970,7 +1969,7 @@
+     {
+         Mat3x3 H{};
+ 
+-        const auto he = this->opposite_half_edge(v1_idx, fid);
++        const auto &he = this->opposite_half_edge(v1_idx, fid);
+ 
+         const auto &vq = mVertices[he.from];
+         const auto &vr = mVertices[he.to];
+diff -ru -x .* a/src/mesh_circulator.hpp b/src/mesh_circulator.hpp
+--- a/src/mesh_circulator.hpp
++++ b/src/mesh_circulator.hpp
+@@ -1,4 +1,5 @@
+ #pragma once
++#include <array>
+ #include <iterator>
+ #include <unordered_set>
+ #include <vector>
+@@ -12,12 +13,50 @@
+ 
+     namespace detail
+     {
++        // WebShell: the half-edges around one vertex. Rings are short, so they fit in place and need no memory of their
++        // own, and looking through the list is much faster than a set.
++        class Ring
++        {
++        public:
++            using value_type = int;
++            void push_back(int he)
++            {
++                if (_size < _few.size())
++                    _few[_size] = he;
++                else
++                {
++                    if (_size == _few.size())
++                        _many.assign(_few.begin(), _few.end());
++                    _many.push_back(he);
++                }
++                ++_size;
++            }
++            const int *begin() const { return _size <= _few.size() ? _few.data() : _many.data(); }
++            const int *end() const { return begin() + _size; }
++            std::size_t size() const { return _size; }
++            bool empty() const { return _size == 0; }
++            int operator[](std::size_t i) const { return begin()[i]; }
++            int at(std::size_t i) const { return begin()[i]; }
++            bool contains(int he) const
++            {
++                for (int other : *this)
++                    if (other == he)
++                        return true;
++                return false;
++            }
++
++        private:
++            std::array<int, 14> _few;
++            std::vector<int> _many;
++            std::size_t _size = 0;
++        };
++
+         // Collect all half-edges incident to a vertex by walking both
+         // directions from a seed half-edge so boundary fans are covered.
+         template <class Property>
+-        inline std::vector<int> build_vertex_ring(const Mesh<Property> *mesh, int start_he)
++        inline Ring build_vertex_ring(const Mesh<Property> *mesh, int start_he)
+         {
+-            std::vector<int> ring;
++            Ring ring;
+             if (!mesh || start_he == invalid_index)
+                 return ring;
+ 
+@@ -39,12 +78,11 @@
+                 return hes[prev].pair;
+             };
+ 
+-            std::unordered_set<int> visited;
+             auto add = [&](int he)
+             {
+                 if (he == invalid_index)
+                     return false;
+-                if (!visited.insert(he).second)
++                if (ring.contains(he))
+                     return false;
+                 ring.push_back(he);
+                 return true;
+@@ -83,7 +121,7 @@
+         class iterator
+         {
+             const Mesh<Property> *_mesh{};
+-            const std::vector<int> *_ring{};
++            const detail::Ring *_ring{};
+             std::size_t _pos{0};
+ 
+         public:
+@@ -95,7 +133,7 @@
+             using iterator_category = std::forward_iterator_tag;
+ 
+             iterator() = default;
+-            iterator(const Mesh<Property> *mesh, const std::vector<int> *ring, std::size_t pos)
++            iterator(const Mesh<Property> *mesh, const detail::Ring *ring, std::size_t pos)
+                 : _mesh(mesh), _ring(ring), _pos(pos) {}
+ 
+             bool operator==(const iterator &other) const
+@@ -136,7 +174,7 @@
+ 
+     private:
+         const Mesh<Property> *_mesh;
+-        std::vector<int> _ring;
++        detail::Ring _ring;
+     };
+ 
+     /*==========================================================
+@@ -217,7 +255,7 @@
+         class iterator
+         {
+             const Mesh<Property> *_mesh{};
+-            const std::vector<int> *_ring{};
++            const detail::Ring *_ring{};
+             std::size_t _pos{0};
+ 
+         public:
+@@ -228,7 +266,7 @@
+             using iterator_category = std::forward_iterator_tag;
+ 
+             iterator() = default;
+-            iterator(const Mesh<Property> *mesh, const std::vector<int> *ring, std::size_t pos)
++            iterator(const Mesh<Property> *mesh, const detail::Ring *ring, std::size_t pos)
+                 : _mesh(mesh), _ring(ring), _pos(pos) {}
+ 
+             bool operator==(const iterator &other) const
+@@ -261,7 +299,7 @@
+ 
+     private:
+         const Mesh<Property> *_mesh;
+-        std::vector<int> _ring;
++        detail::Ring _ring;
+     };
+ 
+ } // namespace AS
+diff -ru -x .* a/src/remeshing.cpp b/src/remeshing.cpp
+--- a/src/remeshing.cpp
++++ b/src/remeshing.cpp
+@@ -1320,9 +1320,11 @@
+         if (passes <= 0)
+             throw std::invalid_argument("Remeshing::equiangulate: max_passes must be positive");
+ 
+-        auto can_flip = [&](int)
++        auto can_flip = [&](int he_idx) // WebShell: with some slack
+         {
+-            return true;
++            const auto &mesh = _system.mesh();
++            return _params.equiangulate_slack <= 0.0 ||
++                   mesh.cotangent_opposite(he_idx) + mesh.cotangent_opposite(mesh.mHalfEdges[he_idx].pair) < -_params.equiangulate_slack;
+         };
+         auto do_flip = [&](int he_idx)
+         {
+diff -ru -x .* a/src/remeshing.hpp b/src/remeshing.hpp
+--- a/src/remeshing.hpp
++++ b/src/remeshing.hpp
+@@ -95,6 +95,7 @@
+ 
+             bool equiangulate = true;                                          // Run iterative Delaunay edge flipping at the end of fix_mesh()
+             int equiangulate_max_passes = 100;                                 // Maximum sweep passes per equiangulate() call before stopping
++            double equiangulate_slack = 0.0;                                   // WebShell: flip only if the sum of the two cotangents is below minus this, so that edges between nearly concyclic points do not flip to and fro
+ 
+             ChartSolverOptions chart_solver{};                                 // Gauss-Newton / Levenberg-Marquardt tolerances and iteration limits for 2D patch chart construction
+             std::optional<double> max_collapse_area_stretch_factor = std::nullopt; // Optional factor beyond the old patch's area-stretch range on collapses (nullopt disables)
+diff -ru -x .* a/src/stress_cauchy_green.cpp b/src/stress_cauchy_green.cpp
+--- a/src/stress_cauchy_green.cpp
++++ b/src/stress_cauchy_green.cpp
+@@ -63,7 +63,7 @@
+             const Mat2x2 S = compute_stress_for_face(f);
+ 
+             double energy_density = 0.5 * (S[0][0] * E[0][0] + S[0][1] * E[0][1] + S[1][0] * E[1][0] + S[1][1] * E[1][1]);
+-            total_energy += energy_density * f.area;
++            total_energy += energy_density * f._property.A0; // WebShell: S and E are per reference area, as in the force
+         }
+ 
+         return total_energy;
+diff -ru -x .* a/src/system.hpp b/src/system.hpp
+--- a/src/system.hpp
++++ b/src/system.hpp
+@@ -486,6 +486,9 @@
+         void use_gk_curvature(bool use_gk) { _use_gk_curvature = use_gk; }
+         bool gk_curvature() const { return _use_gk_curvature; }
+ 
++        // WebShell: without this, only the curvature that the bending model needs is kept up to date
++        void use_all_curvatures(bool all) { _all_curvatures = all; }
++
+         void use_barycentric_normals(bool use_bary) { _use_barycentric_normals = use_bary; }
+         bool barycentric_normals() const { return _use_barycentric_normals; }
+ 
+@@ -512,7 +515,8 @@
+                 if (!vertex.inUse || vertex.erased)
+                     continue;
+                 vertex.n_bary = _mesh.vertex_normal_bary(vertex.id);
+-                vertex.n_mixed = _mesh.vertex_normal_mixed(vertex.id);
++                if (_all_curvatures || _use_gk_curvature || !_use_barycentric_normals) // WebShell: only what is used
++                    vertex.n_mixed = _mesh.vertex_normal_mixed(vertex.id);
+                 if (_use_barycentric_normals)
+                     vertex.n = vertex.n_bary;
+                 else
+@@ -541,7 +545,8 @@
+             {
+                 if (!v.inUse || v.erased)
+                     continue;
+-                v.H_GK = _mesh.mean_curvature_GK(v.id);
++                if (_all_curvatures || _use_gk_curvature) // WebShell: only what is used
++                    v.H_GK = _mesh.mean_curvature_GK(v.id);
+                 v.H_brakke = _mesh.mean_curvature_brakke(v.id);
+ 
+                 if (_use_gk_curvature)
+@@ -549,7 +554,8 @@
+                 else
+                     v.H = v.H_brakke;
+ 
+-                v.K = _mesh.gaussian_curvature(v.id);
++                if (_all_curvatures) // WebShell: only what is used
++                    v.K = _mesh.gaussian_curvature(v.id);
+             }
+         }
+         void update_voronoi_areas()
+@@ -689,6 +695,7 @@
+         double _mean_edge_length = 1.0;
+ 
+         bool _use_gk_curvature = false;
++        bool _all_curvatures = true;
+         bool _use_barycentric_normals = true; // if false, use mixed-area normals by default
+ 
+         double _dt = 0.0; // Simulation time step

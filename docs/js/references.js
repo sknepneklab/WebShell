@@ -1,0 +1,18 @@
+export const REFERENCES = {
+  caspar1962: ['Caspar & Klug, “Physical principles in the construction of regular viruses”, Cold Spring Harb. Symp. Quant. Biol. 27, 1 (1962)', '10.1101/SQB.1962.027.001.005'],
+  helfrich1973: ['Helfrich, “Elastic properties of lipid bilayers: theory and possible experiments”, Z. Naturforsch. C 28, 693 (1973)', '10.1515/znc-1973-11-1209'],
+  seung1988: ['Seung & Nelson, “Defects in flexible membranes with crystalline order”, Phys. Rev. A 38, 1005 (1988)', '10.1103/PhysRevA.38.1005'],
+  gompper1996: ['Gompper & Kroll, “Random surface discretizations and the renormalization of the bending rigidity”, J. Phys. I France 6, 1305 (1996)', '10.1051/jp1:1996246'],
+  sharon2002: ['Sharon, Roman, Marder, Shin & Swinney, “Buckling cascades in free sheets”, Nature 419, 579 (2002)', '10.1038/419579a'],
+  lidmar2003: ['Lidmar, Mirny & Nelson, “Virus shapes and buckling transitions in spherical shells”, Phys. Rev. E 68, 051910 (2003)', '10.1103/PhysRevE.68.051910'],
+  botsch2004: ['Botsch & Kobbelt, “A remeshing approach to multiresolution modeling”, Proc. Eurographics Symp. Geometry Processing, 185 (2004)', '10.1145/1057432.1057457'],
+  bitzek2006: ['Bitzek, Koskinen, Gähler, Moseler & Gumbsch, “Structural relaxation made simple”, Phys. Rev. Lett. 97, 170201 (2006)', '10.1103/PhysRevLett.97.170201'],
+  siber2006: ['Šiber, “Buckling transition in icosahedral shells subjected to volume conservation constraint and pressure: Relations to virus maturation”, Phys. Rev. E 73, 061915 (2006)', '10.1103/PhysRevE.73.061915'],
+  klein2007: ['Klein, Efrati & Sharon, “Shaping of elastic sheets by prescription of non-Euclidean metrics”, Science 315, 1116 (2007)', '10.1126/science.1135994'],
+  dervaux2008: ['Dervaux & Ben Amar, “Morphogenesis of growing soft tissues”, Phys. Rev. Lett. 101, 068101 (2008)', '10.1103/PhysRevLett.101.068101'],
+  efrati2009: ['Efrati, Sharon & Kupferman, “Elastic theory of unconstrained non-Euclidean plates”, J. Mech. Phys. Solids 57, 762 (2009)', '10.1016/j.jmps.2008.12.004'],
+  liang2009: ['Liang & Mahadevan, “The shape of a long leaf”, Proc. Natl. Acad. Sci. USA 106, 22049 (2009)', '10.1073/pnas.0911954106'],
+  vliegenthart2011: ['Vliegenthart & Gompper, “Compression, crumpling and collapse of spherical shells and capsules”, New J. Phys. 13, 045020 (2011)', '10.1088/1367-2630/13/4/045020'],
+  knoche2011: ['Knoche & Kierfeld, “Buckling of spherical capsules”, Phys. Rev. E 84, 046608 (2011)', '10.1103/PhysRevE.84.046608'],
+  schmidt2012: ['Schmidt & Fraternali, “Universal formulae for the limiting elastic energy of membrane networks”, J. Mech. Phys. Solids 60, 172 (2012)', '10.1016/j.jmps.2011.09.003'],
+};

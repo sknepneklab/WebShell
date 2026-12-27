@@ -163,13 +163,18 @@ export function panels(app) {
         ['Total charge', now((s) => String(s.charge))], ['Split, removed, flipped', now((s) => `${s.splits}, ${s.collapses}, ${s.flips}`)], ['Quality of the worst triangle', now((s) => s.quality)],
       ]), help(sphere ? 'The charge is Σ(6 − <i>z</i>) over all vertices with <i>z</i> neighbours. On a sphere it is always 12, whatever happens to the mesh. This follows from Euler’s formula.' : 'The charge is Σ(6 − <i>z</i>) over the vertices inside, plus Σ(4 − <i>z</i>) along the rim. For a sheet without holes it is always 6.')));
 
+    // Filled at once, because no new frame comes while the run is paused
+    const show = (element, refresh) => {
+      app.shownGraphs.add({ element, refresh });
+      refresh();
+    };
     const bars = histogram(app), quantity = QUANTITIES[app.scene.view.colour];
     panel.append(h('section', { class: 'panel-section' }, h('h2', {}, `Distribution: ${(quantity?.label ?? 'nothing chosen').toLowerCase()}`), quantity ? bars.element : help('Colour the shell by a quantity on the Display tab to see how it is distributed.')));
-    if (quantity) app.shownGraphs.add({ element: bars.element, refresh: () => bars.fill() });
+    if (quantity) show(bars.element, () => bars.fill());
     for (const [, spec] of graphsFor(app.scene)) {
       const graph = spec.make(app.scene);
       panel.append(h('section', { class: 'panel-section' }, h('h2', {}, graphName(spec, app.scene)), graph.element, ...[graphKey(spec)].filter(Boolean)));
-      app.shownGraphs.add({ element: graph.element, refresh: () => spec.fill(graph, app) });
+      show(graph.element, () => spec.fill(graph, app));
     }
   }
 

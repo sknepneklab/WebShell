@@ -2,6 +2,8 @@
 
 How do thin elastic shells buckle, grow and wrinkle? This is a page to explore it in the browser, called **Shell Explorer**. It runs the C++ code of **ActiveShells**, compiled to WebAssembly.
 
+**Open the page: <https://sknepneklab.github.io/WebShell/>**
+
 Only elasticity is here. ActiveShells can do much more: viscoelastic and active stresses, chemistry on the surface, and flow in the fluid around the shell. None of that is in this version, and nothing that needs a solver.
 
 ## What it does
